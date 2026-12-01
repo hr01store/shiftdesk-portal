@@ -310,8 +310,9 @@
           <label>اليوم</label><input type="date" id="pmDate">
           <div class="row2">
             <div><label>من الساعة</label><input type="time" id="pmFrom"></div>
-            <div><label>إلى الساعة</label><input type="time" id="pmTo"></div>
+            <div><label>المدة</label><select id="pmHours"><option value="1">ساعة</option><option value="2">ساعتين</option><option value="3">3 ساعات</option><option value="4">4 ساعات</option></select></div>
           </div>
+          <div class="note" id="pmInfo"></div>
         </div>
 
         <label>السبب (اختياري)</label>
@@ -556,6 +557,10 @@ function loadLeaveHelpers(){
   }).catch(err);
   api('leaveInfo',S.sk).then(function(i){
     $('lvInfo').textContent = (i.limit===''||i.limit==null) ? '' : ('حدك '+i.limit+' أيام إجازة في الشهر · استخدمت/طلبت '+i.used+' الشهر ده · المتاح '+Math.max(0,i.limit-i.used));
+    if(i.permLimit){ var pl=Math.max(0,i.permLimit-i.permUsed), H=function(h){return h==1?'ساعة':h==2?'ساعتين':h+' ساعات'};
+      $('pmHours').innerHTML=''; for(var h=1;h<=i.permLimit;h++){ var o=document.createElement('option'); o.value=h; o.textContent=H(h); o.disabled=h>pl; $('pmHours').appendChild(o); }
+      $('pmInfo').textContent = pl>0 ? ('حدك '+H(i.permLimit)+' إذن في الشهر · استخدمت/طلبت '+i.permUsed+' · المتاح '+H(pl)) : ('خلصت الـ '+i.permLimit+' ساعات إذن بتوع الشهر ده');
+      $('pmInfo').style.color = pl>0 ? '' : 'var(--bad)'; }
   }).catch(function(){});
 }
 function setKind(k){
@@ -571,10 +576,10 @@ $('rqSend').onclick=function(){
   var b=this, data={kind:S.kind, reason:$('rqReason').value};
   if (S.kind==='إجازة'){ data.detail='إجازة '+$('lvType').value; data.fromDate=$('lvFrom').value; data.toDate=$('lvTo').value; data.substitute=$('lvSub').value;
     if(!data.substitute){ err('اختار القائم بالعمل الأول'); return; } }
-  else { data.detail=$('pmType').value; data.date=$('pmDate').value; data.fromTime=$('pmFrom').value; data.toTime=$('pmTo').value; }
+  else { data.detail=$('pmType').value; data.date=$('pmDate').value; data.fromTime=$('pmFrom').value; data.hours=Number($('pmHours').value); }
   b.disabled=true; b.textContent='بنبعت الطلب...';
   api('submitRequest',S.sk,data).then(function(r){
-    toast('اتبعت الطلب '+r.id+' · '+r.status,'ok'); $('rqReason').value=''; $('lvSub').value=''; show('tReqs');
+    toast('اتبعت الطلب '+r.id+' · '+r.status,'ok'); loadLeaveHelpers(); $('rqReason').value=''; $('lvSub').value=''; show('tReqs');
   }).catch(err).then(function(){b.disabled=false; b.textContent='إرسال الطلب';});
 };
 

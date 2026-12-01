@@ -1,0 +1,19 @@
+{
+  "name": "01 STORE | بوابة الكول سنتر والموديريشن",
+  "short_name": "01 STORE",
+  "description": "بوابة حضور وانصراف وطلبات فريق الكول سنتر والموديريشن",
+  "id": "/shiftdesk-portal/",
+  "start_url": "/shiftdesk-portal/",
+  "scope": "/shiftdesk-portal/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

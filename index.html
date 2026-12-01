@@ -368,6 +368,7 @@
         <label style="display:flex;align-items:center;gap:8px" id="eActiveWrap" class="hide"><input type="checkbox" id="eActive" style="width:auto" checked> الحساب نشط</label>
         <button class="btn" id="eSave">حفظ الموظف</button>
         <button class="btn ghost hide" id="eCancel">إلغاء التعديل</button>
+        <button class="btn bad hide" id="eDel" style="margin-top:8px">حذف الموظف</button>
       </div>
       <div class="card"><h3>الفريق</h3><div id="empList"></div></div>
     </div>
@@ -667,17 +668,24 @@ function loadEmps(){
 function resetEmpForm(){
   S.editing=null; $('empFormTitle').textContent='إضافة موظف'; $('eCode').disabled=false;
   ['eCode','eName','ePin'].forEach(function(i){$(i).value=''}); $('eBal').value=21; $('eMonthly').value=''; $('eSS').value=''; $('eSE').value=''; $('eRole').value='موظف'; $('eMgr').value='';
-  $('pinHint').textContent='(4 لـ 8 أرقام)'; $('eActiveWrap').classList.add('hide'); $('eCancel').classList.add('hide');
+  $('pinHint').textContent='(4 لـ 8 أرقام)'; $('eActiveWrap').classList.add('hide'); $('eCancel').classList.add('hide'); $('eDel').classList.add('hide');
 }
 function editEmp(code){
   var e=EMPS.filter(function(x){return x.code===code})[0]; if(!e) return;
   S.editing=code; $('empFormTitle').textContent='تعديل: '+e.name;
   $('eCode').value=e.code; $('eCode').disabled=true; $('eName').value=e.name; $('eTeam').value=e.team||'موديريشن'; $('eRole').value=e.role;
   $('eMgr').value=e.manager||''; $('eBal').value=e.balance; $('eMonthly').value=(e.monthly===''||e.monthly==null)?'':e.monthly; $('ePin').value=''; $('eSS').value=e.shiftStart||''; $('eSE').value=e.shiftEnd||''; $('pinHint').textContent='(سيبه فاضي لو مش عاوز تغيّره)';
-  $('eActive').checked=e.active; $('eActiveWrap').classList.remove('hide'); $('eCancel').classList.remove('hide');
+  $('eActive').checked=e.active; $('eActiveWrap').classList.remove('hide'); $('eCancel').classList.remove('hide'); $('eDel').classList.toggle('hide', code===S.user.code);
   window.scrollTo(0,0);
 }
 $('eCancel').onclick=resetEmpForm;
+$('eDel').onclick=function(){
+  var e=EMPS.filter(function(x){return x.code===S.editing})[0]; if(!e) return;
+  openSheet('<h3>حذف '+esc(e.name)+'؟</h3><p class="sub">الموظف هيتشال من القائمة ومش هيقدر يدخل تاني. سجلات حضوره وطلباته القديمة هتفضل في الشيت. لو عاوز توقفه مؤقتاً بس، شيل علامة «الحساب نشط» بدل الحذف.</p><button class="btn bad" id="dlGo">أيوه، احذفه</button><button class="btn ghost" id="dlX" style="margin-top:8px">رجوع</button>');
+  $('dlX').onclick=closeSheet;
+  $('dlGo').onclick=function(){ var b=this; b.disabled=true;
+    api('adminDeleteEmployee',S.sk,e.code).then(function(r){ closeSheet(); toast('اتحذف '+r.name,'ok'); resetEmpForm(); loadEmps(); }).catch(function(x){ closeSheet(); err(x); }).then(function(){b.disabled=false;}); };
+};
 $('eSave').onclick=function(){
   var b=this; b.disabled=true;
   api('adminSaveEmployee',S.sk,{code:$('eCode').value,name:$('eName').value,team:$('eTeam').value,role:$('eRole').value,manager:$('eMgr').value,balance:$('eBal').value,monthly:$('eMonthly').value,shiftStart:$('eSS').value,shiftEnd:$('eSE').value,pin:$('ePin').value,active:$('eActive').checked})

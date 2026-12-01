@@ -98,6 +98,12 @@
   .punch:active{transform:scale(.985)}
   .hint{color:var(--muted);font-size:12px;margin-top:10px;position:relative}
   .center{text-align:center}
+  .sumrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;position:relative}
+  .sumrow div{background:color-mix(in srgb,var(--text) 5%,transparent);border-radius:12px;padding:8px 6px;text-align:center}
+  .sumrow b{display:block;font-size:14px}
+  .sumrow span{color:var(--muted);font-size:11.5px}
+  .shiftline{text-align:center;color:var(--muted);font-size:12.5px;margin-top:2px}
+  .warn{color:#f59e0b;font-size:11.5px}
   .log{margin-top:12px;position:relative}
   .log div{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px dashed var(--line);font-size:14px}
   .log a{color:var(--brand);text-decoration:none;font-size:12.5px;font-weight:600}
@@ -252,13 +258,14 @@
           <span class="ctime" id="clock">--:--</span>
         </div>
         <div class="timer" id="timer">00:00:00</div>
-        <div class="tlabel" id="tLabel">مدة الشيفت النهارده</div>
+        <div class="tlabel" id="tLabel">إجمالي وقت الحضور النهارده</div>
         <div class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
         <button class="punch" id="punchBtn">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
           <span id="punchTxt">بصمة دخول</span>
         </button>
         <div class="hint center" id="shiftHint">البصمة بتسجّل وقتك وموقعك تلقائي</div>
+        <div class="sumrow" id="sumRow"></div>
         <div class="log" id="todayLog"></div>
       </div>
 
@@ -349,6 +356,10 @@
         <div class="row2">
           <div><label>المدير المباشر</label><select id="eMgr"></select></div>
           <div><label>رصيد الإجازات</label><input id="eBal" type="number" value="21"></div>
+        </div>
+        <div class="row2">
+          <div><label>الشيفت من</label><input id="eSS" type="time" dir="ltr"></div>
+          <div><label>الشيفت لحد</label><input id="eSE" type="time" dir="ltr"></div>
         </div>
         <label>أقصى أيام إجازة في الشهر <span class="sub">(فاضي = من غير حد)</span></label>
         <input id="eMonthly" type="number" min="0" max="31" placeholder="مثلاً: 2">
@@ -482,11 +493,15 @@ function loadHome(){
     $('punchBtn').classList.toggle('out',online);
     $('punchTxt').textContent = online?'بصمة خروج':'بصمة دخول';
     $('shiftHint').textContent = online?'شيفت سعيد، متنساش تبصم خروج في الآخر':'ابصم دخول أول ما تبدأ شيفتك من البيت';
-    var lastIn=null; d.todayLog.forEach(function(l){ if(l.type==='دخول') lastIn=l.time; });
-    S.inAt = online ? parseInTime(lastIn) : null;
-    $('tLabel').textContent = online ? 'وقت الشيفت من أول بصمة دخول ('+(lastIn||'').slice(0,5)+')' : (d.todayLog.length?'خلصت شيفتك النهارده':'لسه ما بدأتش الشيفت');
-    if(!online) $('timer').textContent = '00:00:00';
+    var sm=d.summary||{}, base=(sm.workedSec||0)+(sm.openSec||0);
+    S.inAt = online ? new Date(Date.now()-base*1000) : null;
+    $('tLabel').textContent = online ? 'إجمالي وقت الحضور النهارده (شغّال)' : (d.todayLog.length?'إجمالي وقت الحضور النهارده':'لسه ما بدأتش الشيفت');
+    if(!online){ var w=sm.workedSec||0; $('timer').textContent = pad(Math.floor(w/3600))+':'+pad(Math.floor(w/60)%60)+':'+pad(w%60); }
     tick();
+    $('sumRow').innerHTML = '<div><b>'+esc(sm.firstIn||'--')+'</b><span>الحضور</span>'+(sm.late?'<br><span class="warn">تأخير '+esc(sm.late)+'</span>':'')+'</div>'
+      +'<div><b>'+esc(sm.lastOut||'--')+'</b><span>الانصراف</span>'+(sm.early?'<br><span class="warn">بدري '+esc(sm.early)+'</span>':'')+'</div>'
+      +'<div><b>'+esc(sm.total||'0 د')+'</b><span>الإجمالي</span></div>'
+      +(d.shift?'<div style="grid-column:1/-1;background:none;padding:0" class="shiftline">شيفتك: '+esc(d.shift)+'</div>':'');
     $('todayLog').innerHTML = d.todayLog.map(function(l){
       return '<div><span><b class="'+(l.type==='دخول'?'tin':'tout')+'">'+esc(l.type)+'</b> · <span dir="ltr">'+esc(String(l.time).slice(0,5))+'</span></span>'+(l.map?'<a href="'+esc(l.map)+'" target="_blank" rel="noopener">الموقع</a>':'')+'</div>';
     }).join('');
@@ -508,7 +523,7 @@ $('punchBtn').onclick=function(){
   function finish(){
     if(!counted || !result) return;
     if(result.ok){
-      box.innerHTML='<div class="pok"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h4>تم اعتماد تسجيل '+word+'</h4><p>الساعة '+esc(result.r.time)+(result.r.note?' · '+esc(result.r.note):'')+'</p>';
+      box.innerHTML='<div class="pok"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h4>تم اعتماد تسجيل '+word+'</h4><p>الساعة '+esc(result.r.time)+(result.r.note?' · '+esc(result.r.note):'')+'</p>'+(type==='خروج'&&result.r.total?'<p>إجمالي النهارده: <b>'+esc(result.r.total)+'</b></p>':'')+(type==='دخول'&&result.r.late?'<p class="warn">متأخر '+esc(result.r.late)+'</p>':'');
       setTimeout(close,1800);
     } else {
       box.innerHTML='<div class="pok pbad"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div><h4>متسجلش '+word+'</h4><p>'+esc(result.msg)+'</p><button class="btn">تمام</button>';
@@ -617,8 +632,8 @@ function loadAppr(){
   }).catch(err);
   if (S.user.role==='موظف') return;
   api('adminTodayAttendance',S.sk).then(function(rows){
-    $('todayAtt').innerHTML = rows.length? '<table><tr><th>الوقت</th><th>الموظف</th><th>النوع</th><th></th></tr>'+rows.map(function(x){
-      return '<tr><td dir="ltr" style="text-align:right">'+esc(String(x.time).slice(0,5))+'</td><td>'+esc(x.name)+'</td><td class="'+(x.type==='دخول'?'tin':'tout')+'">'+esc(x.type)+(x.note?' <span title="'+esc(x.note)+'">⚠</span>':'')+'</td><td>'+(x.map?'<a href="'+esc(x.map)+'" target="_blank" rel="noopener">الموقع</a>':'')+'</td></tr>';
+    $('todayAtt').innerHTML = rows.length? '<table><tr><th>الموظف</th><th>حضور</th><th>انصراف</th><th>الإجمالي</th></tr>'+rows.map(function(x){
+      return '<tr><td>'+esc(x.name)+(x.shift?'<br><span class="sub">'+esc(x.shift)+'</span>':'')+'</td><td class="tin">'+esc(x.firstIn||'--')+(x.late?'<br><span class="warn">تأخير '+esc(x.late)+'</span>':'')+'</td><td class="tout">'+(x.open?'<span class="sub">لسه شغّال</span>':esc(x.lastOut||'--'))+(x.early?'<br><span class="warn">بدري '+esc(x.early)+'</span>':'')+'</td><td>'+esc(x.total)+(x.map?'<br><a href="'+esc(x.map)+'" target="_blank" rel="noopener">الموقع</a>':'')+'</td></tr>';
     }).join('')+'</table>' : '<div class="empty">مفيش بصمات لسه النهارده</div>';
   }).catch(function(){ $('todayAttCard').classList.add('hide'); });
   loadReport();
@@ -644,28 +659,28 @@ function loadEmps(){
     $('eMgr').innerHTML='<option value="">— بدون —</option>'+list.filter(function(e){return e.role!=='موظف'}).map(function(e){return '<option value="'+esc(e.code)+'">'+esc(e.name)+'</option>'}).join('');
     $('eMgr').value=cur;
     $('empList').innerHTML = '<table><tr><th>الاسم</th><th>الفريق</th><th>الصلاحية</th><th></th></tr>'+list.map(function(e){
-      return '<tr><td>'+esc(e.name)+'<br><span class="sub" dir="ltr">'+esc(e.code)+'</span>'+(e.active?'':' <span class="badge b-off">موقوف</span>')+(e.monthly!==''&&e.monthly!=null?'<br><span class="sub">حد '+esc(e.monthly)+' أيام/شهر</span>':'')+'</td><td>'+esc(e.team)+'</td><td>'+esc(e.role)+'</td><td>'+(S.user.role==='أدمن'?'<a href="#" data-edit="'+esc(e.code)+'">تعديل</a>':'')+'</td></tr>';
+      return '<tr><td>'+esc(e.name)+'<br><span class="sub" dir="ltr">'+esc(e.code)+'</span>'+(e.active?'':' <span class="badge b-off">موقوف</span>')+(e.monthly!==''&&e.monthly!=null?'<br><span class="sub">حد '+esc(e.monthly)+' أيام/شهر</span>':'')+(e.shiftStart?'<br><span class="sub" dir="ltr">'+esc(e.shiftStart)+' → '+esc(e.shiftEnd)+'</span>':'')+'</td><td>'+esc(e.team)+'</td><td>'+esc(e.role)+'</td><td>'+(S.user.role==='أدمن'?'<a href="#" data-edit="'+esc(e.code)+'">تعديل</a>':'')+'</td></tr>';
     }).join('')+'</table>';
     document.querySelectorAll('[data-edit]').forEach(function(a){ a.onclick=function(ev){ ev.preventDefault(); editEmp(a.dataset.edit); }; });
   }).catch(err);
 }
 function resetEmpForm(){
   S.editing=null; $('empFormTitle').textContent='إضافة موظف'; $('eCode').disabled=false;
-  ['eCode','eName','ePin'].forEach(function(i){$(i).value=''}); $('eBal').value=21; $('eMonthly').value=''; $('eRole').value='موظف'; $('eMgr').value='';
+  ['eCode','eName','ePin'].forEach(function(i){$(i).value=''}); $('eBal').value=21; $('eMonthly').value=''; $('eSS').value=''; $('eSE').value=''; $('eRole').value='موظف'; $('eMgr').value='';
   $('pinHint').textContent='(4 لـ 8 أرقام)'; $('eActiveWrap').classList.add('hide'); $('eCancel').classList.add('hide');
 }
 function editEmp(code){
   var e=EMPS.filter(function(x){return x.code===code})[0]; if(!e) return;
   S.editing=code; $('empFormTitle').textContent='تعديل: '+e.name;
   $('eCode').value=e.code; $('eCode').disabled=true; $('eName').value=e.name; $('eTeam').value=e.team||'موديريشن'; $('eRole').value=e.role;
-  $('eMgr').value=e.manager||''; $('eBal').value=e.balance; $('eMonthly').value=(e.monthly===''||e.monthly==null)?'':e.monthly; $('ePin').value=''; $('pinHint').textContent='(سيبه فاضي لو مش عاوز تغيّره)';
+  $('eMgr').value=e.manager||''; $('eBal').value=e.balance; $('eMonthly').value=(e.monthly===''||e.monthly==null)?'':e.monthly; $('ePin').value=''; $('eSS').value=e.shiftStart||''; $('eSE').value=e.shiftEnd||''; $('pinHint').textContent='(سيبه فاضي لو مش عاوز تغيّره)';
   $('eActive').checked=e.active; $('eActiveWrap').classList.remove('hide'); $('eCancel').classList.remove('hide');
   window.scrollTo(0,0);
 }
 $('eCancel').onclick=resetEmpForm;
 $('eSave').onclick=function(){
   var b=this; b.disabled=true;
-  api('adminSaveEmployee',S.sk,{code:$('eCode').value,name:$('eName').value,team:$('eTeam').value,role:$('eRole').value,manager:$('eMgr').value,balance:$('eBal').value,monthly:$('eMonthly').value,pin:$('ePin').value,active:$('eActive').checked})
+  api('adminSaveEmployee',S.sk,{code:$('eCode').value,name:$('eName').value,team:$('eTeam').value,role:$('eRole').value,manager:$('eMgr').value,balance:$('eBal').value,monthly:$('eMonthly').value,shiftStart:$('eSS').value,shiftEnd:$('eSE').value,pin:$('ePin').value,active:$('eActive').checked})
     .then(function(r){ toast(r.created?'اتضاف الموظف':'اتحفظ التعديل','ok'); resetEmpForm(); loadEmps(); })
     .catch(err).then(function(){b.disabled=false;});
 };

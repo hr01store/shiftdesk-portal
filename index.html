@@ -365,7 +365,7 @@
         </div>
         <label>أقصى أيام إجازة في الشهر <span class="sub">(فاضي = من غير حد)</span></label>
         <input id="eMonthly" type="number" min="0" max="31" placeholder="مثلاً: 2">
-        <label>الرقم السري <span class="sub" id="pinHint">(4 لـ 8 أرقام)</span></label>
+        <label>الرقم السري المؤقت <span class="sub" id="pinHint">(الموظف هيغيّره في أول دخول)</span></label>
         <input id="ePin" inputmode="numeric" dir="ltr" placeholder="••••">
         <label style="display:flex;align-items:center;gap:8px" id="eActiveWrap" class="hide"><input type="checkbox" id="eActive" style="width:auto" checked> الحساب نشط</label>
         <button class="btn" id="eSave">حفظ الموظف</button>
@@ -403,7 +403,7 @@ function api(fn){
 
 var $ = function(id){return document.getElementById(id)};
 function toast(msg, kind){ var t=document.createElement('div'); t.className='toast '+(kind||''); t.textContent=msg; document.body.appendChild(t); setTimeout(function(){t.remove()},3400); }
-function err(e){ var m=(e && e.message) || String(e); if(m.indexOf('انتهت الجلسة')>=0){ LS.del('sd_t'); toast(m,'err'); setTimeout(function(){location.reload()},900); return; } toast(m,'err'); }
+function err(e){ var m=(e && e.message) || String(e); if(m.indexOf('انتهت الجلسة')>=0 || m.indexOf('لازم تغيّر الرقم السري')>=0){ LS.del('sd_t'); toast(m,'err'); setTimeout(function(){location.reload()},900); return; } toast(m,'err'); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]}); }
 function badge(st){
   var c = st==='معتمد'?'b-ok':st==='مرفوض'?'b-bad':st.indexOf('انتظار')>=0?'b-wait':'b-off';
@@ -435,8 +435,9 @@ $('lBtn').onclick = function(){
   var b=this; if(!$('lCode').value || !$('lPin').value){ err('اكتب الكود والرقم السري'); return; }
   b.disabled=true; b.textContent='جاري الدخول...';
   api('login',$('lCode').value.trim(),$('lPin').value).then(function(r){
-    S.sk=r.token; S.user=r.user; LS.set('sd_t',r.token);
-    startApp();
+    S.sk=r.token; S.user=r.user;
+    if(r.user.mustChange){ forcePin($('lPin').value); return; }
+    LS.set('sd_t',r.token); startApp();
   }).catch(err).then(function(){ b.disabled=false; b.textContent='دخول للشيفت'; });
 };
 $('lPin').addEventListener('keydown',function(e){ if(e.key==='Enter') $('lBtn').click(); });
@@ -674,13 +675,13 @@ function loadEmps(){
 function resetEmpForm(){
   S.editing=null; $('empFormTitle').textContent='إضافة موظف'; $('eCode').disabled=false;
   ['eCode','eName','ePin'].forEach(function(i){$(i).value=''}); $('eBal').value=21; $('eMonthly').value=''; $('eSS').value=''; $('eSE').value=''; $('eRole').value='موظف'; $('eMgr').value='';
-  $('pinHint').textContent='(4 لـ 8 أرقام)'; $('eActiveWrap').classList.add('hide'); $('eCancel').classList.add('hide'); $('eDel').classList.add('hide');
+  $('pinHint').textContent='(الموظف هيغيّره في أول دخول)'; $('eActiveWrap').classList.add('hide'); $('eCancel').classList.add('hide'); $('eDel').classList.add('hide');
 }
 function editEmp(code){
   var e=EMPS.filter(function(x){return x.code===code})[0]; if(!e) return;
   S.editing=code; $('empFormTitle').textContent='تعديل: '+e.name;
   $('eCode').value=e.code; $('eCode').disabled=true; $('eName').value=e.name; $('eTeam').value=e.team||'موديريشن'; $('eRole').value=e.role;
-  $('eMgr').value=e.manager||''; $('eBal').value=e.balance; $('eMonthly').value=(e.monthly===''||e.monthly==null)?'':e.monthly; $('ePin').value=''; $('eSS').value=e.shiftStart||''; $('eSE').value=e.shiftEnd||''; $('pinHint').textContent='(سيبه فاضي لو مش عاوز تغيّره)';
+  $('eMgr').value=e.manager||''; $('eBal').value=e.balance; $('eMonthly').value=(e.monthly===''||e.monthly==null)?'':e.monthly; $('ePin').value=''; $('eSS').value=e.shiftStart||''; $('eSE').value=e.shiftEnd||''; $('pinHint').textContent='(سيبه فاضي، أو اكتب رقم مؤقت لو نسيه)';
   $('eActive').checked=e.active; $('eActiveWrap').classList.remove('hide'); $('eCancel').classList.remove('hide'); $('eDel').classList.toggle('hide', code===S.user.code);
   window.scrollTo(0,0);
 }
@@ -698,6 +699,28 @@ $('eSave').onclick=function(){
     .then(function(r){ toast(r.created?'اتضاف الموظف':'اتحفظ التعديل','ok'); resetEmpForm(); loadEmps(); })
     .catch(err).then(function(){b.disabled=false;});
 };
+
+/* ---- أول دخول: تعيين رقم سري جديد ---- */
+function forcePin(oldPin){
+  var d=document.createElement('div'); d.className='pmask'; d.id='fpWrap';
+  d.innerHTML='<div class="pbox" style="text-align:right;max-width:360px;width:calc(100% - 32px)"><h3 style="margin:0 0 6px">أهلاً '+esc(S.user.name)+' 👋</h3><p class="sub" style="margin:0 0 12px">ده أول دخول ليك. عيّن رقم سري جديد خاص بيك، محدش هيعرفه غيرك.</p>'+
+    '<label>الرقم السري الجديد (4 لـ 8 أرقام)</label><input id="fpNew" type="password" inputmode="numeric" maxlength="8" dir="ltr" autocomplete="new-password">'+
+    '<label>اكتبه تاني للتأكيد</label><input id="fpNew2" type="password" inputmode="numeric" maxlength="8" dir="ltr" autocomplete="new-password">'+
+    '<button class="btn" id="fpSave" style="margin-top:12px">حفظ ودخول</button><p class="hint center" style="margin-top:8px">متستخدمش أرقام سهلة زي 1234 أو 0000</p></div>';
+  document.body.appendChild(d);
+  setTimeout(function(){ $('fpNew').focus(); },100);
+  $('fpSave').onclick=function(){
+    var b=this, n=$('fpNew').value, n2=$('fpNew2').value;
+    if(!/^\d{4,8}$/.test(n)){ err('الرقم السري لازم يكون من 4 لـ 8 أرقام.'); return; }
+    if(n!==n2){ err('الرقمين مش زي بعض، اكتبهم تاني.'); return; }
+    b.disabled=true; b.textContent='بنحفظ...';
+    api('changePin',S.sk,oldPin,n).then(function(){
+      S.user.mustChange=false; LS.set('sd_t',S.sk); d.remove(); $('lPin').value='';
+      toast('تمام، اتعيّن الرقم السري الجديد','ok'); startApp();
+    }).catch(err).then(function(){ b.disabled=false; b.textContent='حفظ ودخول'; });
+  };
+  $('fpNew2').addEventListener('keydown',function(e){ if(e.key==='Enter') $('fpSave').click(); });
+}
 
 /* ---- resume session ---- */
 (function(){ var t=LS.get('sd_t');

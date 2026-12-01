@@ -173,6 +173,26 @@
   .sheet h3{font-family:'Readex Pro',sans-serif;font-size:17px;margin-bottom:4px}
   .mitem{display:flex;align-items:center;gap:12px;width:100%;padding:14px 4px;border-bottom:1px solid var(--line);font-weight:500;text-align:start}
   .mitem:last-child{border-bottom:0}
+
+  /* punch popup */
+  .pmask{position:fixed;inset:0;background:rgba(5,8,20,.55);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px;animation:pf .2s ease}
+  .pbox{width:100%;max-width:290px;background:var(--card,#141b33);border:1px solid var(--line,#26345a);border-radius:22px;padding:24px 20px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.45);animation:pz .25s ease}
+  .pring{position:relative;width:96px;height:96px;margin:0 auto 14px}
+  .pring svg{width:96px;height:96px;transform:rotate(-90deg)}
+  .pring circle{fill:none;stroke-width:7}
+  .pring .bg{stroke:color-mix(in srgb,var(--brand) 18%,transparent)}
+  .pring .fg{stroke:var(--brand);stroke-linecap:round;stroke-dasharray:264;stroke-dashoffset:0;transition:stroke-dashoffset 1s linear}
+  .pbox.out .pring .fg{stroke:#e23a5b}
+  .pnum{position:absolute;inset:0;display:grid;place-items:center;font-size:40px;font-weight:800;font-family:'Readex Pro',sans-serif}
+  .pnum.pop{animation:pp .35s ease}
+  .pbox h4{font-size:16px;font-weight:700;margin-bottom:4px}
+  .pbox p{color:var(--muted);font-size:13px}
+  .pbox .pok{width:96px;height:96px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;background:rgba(34,197,94,.15);color:#22c55e}
+  .pbox .pbad{background:rgba(242,85,122,.15);color:#f2557a}
+  .pbox .btn{margin-top:14px}
+  @keyframes pf{from{opacity:0}to{opacity:1}}
+  @keyframes pz{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+  @keyframes pp{0%{transform:scale(1.5);opacity:0}100%{transform:scale(1);opacity:1}}
 </style>
 </head>
 <body>
@@ -197,7 +217,7 @@
   <div class="in">
     <div class="hero">
       <svg class="mk"><use href="#logo"/></svg>
-      <h1><span>01</span> STORE</h1>
+      <h1 dir="ltr" style="text-align:right"><span>01</span> STORE</h1>
       <p>بوابة فريق الكول سنتر والموديريشن. ابصم شيفتك من البيت وقدّم طلباتك من مكان واحد.</p>
       <div class="tags"><span class="tag"><i></i>بصمة بالموقع</span><span class="tag">إجازات وأذونات</span><span class="tag">موافقات فورية</span></div>
     </div>
@@ -216,7 +236,7 @@
 <section id="vApp" class="hide">
   <div class="wrap">
     <div class="top">
-      <div class="brand"><svg class="mk"><use href="#logo"/></svg><div><b>01 STORE</b><small>كول سنتر · موديريشن</small></div></div>
+      <div class="brand"><svg class="mk"><use href="#logo"/></svg><div><b dir="ltr">01 STORE</b><small>كول سنتر · موديريشن</small></div></div>
       <div class="tools">
         <button class="iconbtn" id="btnTheme" title="فاتح / غامق" aria-label="فاتح / غامق"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
         <button class="iconbtn" id="btnMenu" title="حسابي" aria-label="حسابي"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button>
@@ -478,15 +498,35 @@ function loadHome(){
 $('punchBtn').onclick=function(){
   var b=this, type=(S.dash && S.dash.nextAction)||'دخول';
   if (!navigator.geolocation){ err('الموبايل ده مش بيدعم تحديد الموقع'); return; }
-  b.disabled=true; $('punchTxt').textContent='بنحدد موقعك...';
+  var word = type==='دخول' ? 'الحضور' : 'الانصراف';
+  b.disabled=true;
+  var m=document.createElement('div'); m.className='pmask';
+  m.innerHTML='<div class="pbox'+(type==='دخول'?'':' out')+'"><div class="pring"><svg viewBox="0 0 96 96"><circle class="bg" cx="48" cy="48" r="42"/><circle class="fg" cx="48" cy="48" r="42"/></svg><div class="pnum">3</div></div><h4>جاري اعتماد تسجيل '+word+'</h4><p>بنحدد موقعك ونسجّل البصمة...</p></div>';
+  document.body.appendChild(m);
+  var box=m.firstChild, num=m.querySelector('.pnum'), fg=m.querySelector('.fg'), n=3, counted=false, result=null;
+  function close(){ m.remove(); b.disabled=false; loadHome(); }
+  function finish(){
+    if(!counted || !result) return;
+    if(result.ok){
+      box.innerHTML='<div class="pok"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h4>تم اعتماد تسجيل '+word+'</h4><p>الساعة '+esc(result.r.time)+(result.r.note?' · '+esc(result.r.note):'')+'</p>';
+      setTimeout(close,1800);
+    } else {
+      box.innerHTML='<div class="pok pbad"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div><h4>متسجلش '+word+'</h4><p>'+esc(result.msg)+'</p><button class="btn">تمام</button>';
+      box.querySelector('button').onclick=close;
+    }
+  }
+  setTimeout(function(){ fg.style.strokeDashoffset=88; },30);
+  var t=setInterval(function(){
+    n--;
+    if(n>0){ num.textContent=n; num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop'); fg.style.strokeDashoffset=264-(3-n+1)*88; }
+    else { clearInterval(t); counted=true; if(!result){ num.textContent='…'; } finish(); }
+  },1000);
   navigator.geolocation.getCurrentPosition(function(p){
-    $('punchTxt').textContent='بنسجّل البصمة...';
     api('punch',S.sk,type,{lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}).then(function(r){
-      toast('اتسجلت بصمة '+r.type+' الساعة '+r.time+(r.note?' ('+r.note+')':''),'ok'); loadHome();
-    }).catch(function(e){err(e);loadHome();}).then(function(){b.disabled=false;});
+      result={ok:true,r:r}; finish();
+    }).catch(function(e){ result={ok:false,msg:(e&&e.message)||String(e)}; finish(); });
   }, function(){
-    b.disabled=false; loadHome();
-    err('لازم تسمح للموقع بالوصول للوكيشن عشان تبصم. فعّل الـ Location وحاول تاني.');
+    result={ok:false,msg:'لازم تسمح للموقع بالوصول للوكيشن عشان تبصم. فعّل الـ Location وحاول تاني.'}; finish();
   }, {enableHighAccuracy:true, timeout:20000, maximumAge:0});
 };
 

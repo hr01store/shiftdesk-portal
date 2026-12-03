@@ -165,6 +165,12 @@
   .steps span{flex:1;text-align:center;padding:6px 2px;border-radius:9px;background:var(--card);border:1px solid var(--line)}
   .steps .done{color:var(--ok)} .steps .no{color:var(--bad)}
   .ask{color:var(--amber);font-size:13px;margin-top:8px}
+  .steps .cur{color:#ff8a00;border-color:#ff8a00;background:color-mix(in srgb,#ff8a00 12%,transparent);font-weight:700}
+  .flow{margin-top:10px;border-radius:12px;padding:10px 12px;font-weight:800;font-size:14px;text-align:center}
+  .flow.wait{background:color-mix(in srgb,#ff8a00 14%,transparent);color:#ff8a00;border:1px solid color-mix(in srgb,#ff8a00 45%,transparent)}
+  .flow.final{background:#00c853;color:#fff;font-size:15px;box-shadow:0 4px 14px color-mix(in srgb,#00c853 40%,transparent)}
+  .flow.no{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 40%,transparent)}
+  .flow.off{background:var(--card);color:var(--muted);border:1px solid var(--line);font-weight:600}
   .actions{display:flex;gap:8px;margin-top:12px}
   .filters{display:flex;gap:6px;overflow-x:auto;margin-bottom:4px;scrollbar-width:none}
   .chip{background:var(--bg2);border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:6px 14px;font-size:13px;white-space:nowrap}
@@ -357,6 +363,7 @@
     <!-- APPROVALS -->
     <div id="tAppr" class="hide">
       <div class="card"><h3>مستني موافقتك</h3><div id="apprList"></div></div>
+      <div class="card hide" id="histCard"><h3>طلبات اعتمدتها · متابعة الحالة</h3><div class="sub" style="margin-top:-4px">الطلبات اللي وافقت أو رديت عليها، وواقفة فين دلوقتي</div><div id="histList"></div></div>
       <div class="card hide" id="reportCard">
         <div class="hrow"><h3>تقرير الإجازات</h3><input type="month" id="repMonth" style="width:auto;padding:8px 10px"></div>
         <div id="repList"></div>
@@ -580,7 +587,7 @@ $('punchBtn').onclick=function(){
       box.innerHTML='<div class="pok"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h4>تم اعتماد تسجيل '+word+'</h4><p>الساعة '+esc(result.r.time)+(result.r.note?' · '+esc(result.r.note):'')+'</p>'+(type==='خروج'&&result.r.total?'<p>إجمالي النهارده: <b>'+esc(result.r.total)+'</b></p>':'')+(type==='دخول'&&result.r.late?'<p class="warn">متأخر '+esc(result.r.late)+'</p>':'');
       setTimeout(close,1800);
     } else {
-      box.innerHTML='<div class="pok pbad"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div><h4>متسجلش '+word+'</h4><p>'+esc(result.msg)+'</p><button class="btn">تمام</button>';
+      box.innerHTML='<div class="pok pbad"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div><h4>متسجلش '+word+'</h4><p style="text-align:right">'+result.msg+'</p><button class="btn">تمام</button>';
       box.querySelector('button').onclick=close;
     }
   }
@@ -595,7 +602,7 @@ $('punchBtn').onclick=function(){
       result={ok:true,r:r}; finish();
     }).catch(function(e){ result={ok:false,msg:(e&&e.message)||String(e)}; finish(); });
   }, function(){
-    result={ok:false,msg:'لازم تسمح للموقع بالوصول للوكيشن عشان تبصم. فعّل الـ Location وحاول تاني.'}; finish();
+    result={ok:false,msg:'لازم تسمح للموقع بالوصول للوكيشن عشان تبصم.<br><br><b>لو موبايلك آيفون:</b><br>1) الإعدادات ← الخصوصية والأمان ← خدمات الموقع، وتأكد إنها شغّالة.<br>2) في نفس القايمة اختار «مواقع Safari» ← «أثناء استخدام التطبيق».<br>3) ارجع للبوابة، دوس ⋯ أو aA جنب العنوان ← إعدادات الموقع ← الموقع ← سماح، وحدّث الصفحة.<br><br><b>لو موبايلك أندرويد:</b><br>افتح الإعدادات ← الموقع وشغّله، وبعدين من نفس المتصفح دوّس على القفل جنب العنوان ← أذونات ← الموقع ← سماح، وحدّث الصفحة.'}; finish();
   }, {enableHighAccuracy:true, timeout:20000, maximumAge:0});
 };
 
@@ -637,22 +644,30 @@ $('rqSend').onclick=function(){
 /* ---- requests ---- */
 function stepHtml(r){
   function st(v){ return v ? (v.indexOf('رافض')===0?'no':'done') : ''; }
-  function ic(c){ return c==='done'?'✓':c==='no'?'✕':'…'; }
-  var sb=st(r.sub), m=st(r.mgr), h=st(r.hr);
-  return '<div class="steps">'+(r.subCode?'<span class="'+sb+'">البديل '+ic(sb)+'</span>':'')+'<span class="'+m+'">المدير '+ic(m)+'</span><span class="'+h+'">HR '+ic(h)+'</span></div>';
+  function ic(c){ return c==='done'?'✓':c==='no'?'✕':c==='cur'?'⏳':'…'; }
+  var sb=st(r.sub), m=st(r.mgr), h=st(r.hr), s=r.status||'';
+  if(s==='في انتظار القائم بالعمل') sb='cur'; else if(s==='في انتظار المدير') m='cur'; else if(s==='في انتظار HR') h='cur';
+  if(r.mgr==='لا يوجد مدير مباشر') m='done';
+  var steps='<div class="steps">'+(r.subCode?'<span class="'+sb+'">الزميل '+ic(sb)+'</span>':'')+'<span class="'+m+'">المدير '+ic(m)+'</span><span class="'+h+'">الموارد البشرية '+ic(h)+'</span></div>';
+  var who={'في انتظار القائم بالعمل':'الزميل','في انتظار المدير':'المدير','في انتظار HR':'الموارد البشرية'}[s];
+  var fl = s==='معتمد' ? '<div class="flow final">✓ تم الاعتماد النهائي</div>'
+    : who ? '<div class="flow wait">⏳ جاري الاعتماد · واقف عند '+who+'</div>'
+    : s==='مرفوض' ? '<div class="flow no">✕ الطلب اترفض'+(h==='no'?' من الموارد البشرية':m==='no'?' من المدير':sb==='no'?' من الزميل':'')+'</div>'
+    : s.indexOf('ملغي')===0 ? '<div class="flow off">الطلب اتلغى</div>' : '';
+  return steps+fl;
 }
-function reqCard(r, withActions){
+function reqCard(r, withActions, hist){
   var notes=[r.subNote?('ملاحظة البديل: '+r.subNote):'', r.mgrNote?('ملاحظة المدير: '+r.mgrNote):'', r.hrNote?('ملاحظة HR: '+r.hrNote):''].filter(Boolean).map(esc).join('<br>');
-  return '<div class="req"><div class="h"><div class="t">'+esc(r.detail||r.kind)+(withActions?' · '+esc(r.name):'')+'</div>'+badge(r.status)+'</div>'+
+  return '<div class="req"><div class="h"><div class="t">'+esc(r.detail||r.kind)+(withActions||hist?' · '+esc(r.name):'')+'</div>'+badge(r.status)+'</div>'+
     '<div class="m">'+esc(r.from)+(r.to && r.to!==r.from?' ← '+esc(r.to):'')+' · '+esc(r.duration)+'</div>'+
     (r.subName?'<div class="m">القائم بالعمل: '+esc(r.subName)+'</div>':'')+
     (r.reason?'<div class="m">السبب: '+esc(r.reason)+'</div>':'')+
     (notes?'<div class="m">'+notes+'</div>':'')+
     '<div class="m sub" dir="ltr" style="text-align:right">'+esc(r.id)+' · '+esc(r.created)+'</div>'+
     stepHtml(r)+
-    (withActions && r.status==='في انتظار القائم بالعمل'?'<div class="ask">'+esc(r.name)+' اختارك قائم بالعمل مكانه، توافق تغطي؟</div>':'')+
-    (withActions?'<div class="actions"><button class="btn sm" data-ok="'+esc(r.id)+'">موافقة</button><button class="btn sm bad" data-no="'+esc(r.id)+'">رفض</button></div>':'')+
-    (!withActions && r.status.indexOf('انتظار')>=0?'<div class="actions"><button class="btn sm ghost" data-cancel="'+esc(r.id)+'">إلغاء الطلب</button></div>':'')+
+    (withActions && !hist && r.status==='في انتظار القائم بالعمل'?'<div class="ask">'+esc(r.name)+' اختارك قائم بالعمل مكانه، توافق تغطي؟</div>':'')+
+    (withActions && !hist?'<div class="actions"><button class="btn sm" data-ok="'+esc(r.id)+'">موافقة</button><button class="btn sm bad" data-no="'+esc(r.id)+'">رفض</button></div>':'')+
+    (!withActions && !hist && r.status.indexOf('انتظار')>=0?'<div class="actions"><button class="btn sm ghost" data-cancel="'+esc(r.id)+'">إلغاء الطلب</button></div>':'')+
   '</div>';
 }
 function loadReqs(){
@@ -685,6 +700,8 @@ function loadAppr(){
   $('apprList').innerHTML='<div class="empty">جاري التحميل...</div>';
   api('getApprovals',S.sk).then(function(r){
     $('apprList').innerHTML = r.pending.length? r.pending.map(function(x){return reqCard(x,true)}).join('') : '<div class="empty">مفيش طلبات مستنياك</div>';
+    var hs=r.history||[]; $('histCard').classList.toggle('hide', !hs.length);
+    $('histList').innerHTML = hs.map(function(x){return reqCard(x,false,true)}).join('');
     $('apprPill').textContent=r.pending.length; $('apprPill').classList.toggle('hide', !r.pending.length);
     document.querySelectorAll('[data-ok],[data-no]').forEach(function(b){ b.onclick=function(){ decideSheet(b.dataset.ok||b.dataset.no, !!b.dataset.ok); }; });
   }).catch(err);

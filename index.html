@@ -174,6 +174,8 @@
   .actions{display:flex;gap:8px;margin-top:12px}
   .filters{display:flex;gap:6px;overflow-x:auto;margin-bottom:4px;scrollbar-width:none}
   .chip{background:var(--bg2);border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:6px 14px;font-size:13px;white-space:nowrap}
+  .dedTypes{display:flex;flex-wrap:wrap;gap:8px}
+  .dedTypes .chip{flex:1;min-width:70px;padding:10px 8px;font-size:14px;font-weight:600}
   .chip.on{border-color:var(--brand);color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,transparent)}
   .empty{color:var(--muted);text-align:center;padding:22px 0;font-size:14px}
   .hrow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
@@ -364,6 +366,17 @@
     <div id="tAppr" class="hide">
       <div class="card"><h3>مستني موافقتك</h3><div id="apprList"></div></div>
       <div class="card hide" id="histCard"><h3>طلبات اعتمدتها · متابعة الحالة</h3><div class="sub" style="margin-top:-4px">الطلبات اللي وافقت أو رديت عليها، وواقفة فين دلوقتي</div><div id="histList"></div></div>
+      <div class="card hide" id="dedCard">
+        <div class="hrow"><h3>خصم على موظف</h3><span class="sub">للمدير بس</span></div>
+        <label>الموظف</label><select id="dEmp"></select>
+        <label>يوم الخصم</label><input type="date" id="dDate">
+        <label>قيمة الخصم</label>
+        <div class="dedTypes" id="dTypes"><button type="button" class="chip" data-dt="ربع يوم">ربع يوم</button><button type="button" class="chip" data-dt="نص يوم">نص يوم</button><button type="button" class="chip" data-dt="يوم">يوم</button><button type="button" class="chip" data-dt="يومين">يومين</button></div>
+        <label>السبب</label><textarea id="dReason" rows="2" placeholder="مثلاً: تأخير متكرر، غياب من غير إذن..."></textarea>
+        <button class="btn bad" id="dSave" type="button">سجّل الخصم</button>
+        <div class="hrow" style="margin-top:16px"><h3 style="font-size:15px">خصومات الشهر</h3><input type="month" id="dMonth" style="width:auto;padding:8px 10px"></div>
+        <div id="dList"></div>
+      </div>
       <div class="card hide" id="reportCard">
         <div class="hrow"><h3>تقرير الإجازات</h3><input type="month" id="repMonth" style="width:auto;padding:8px 10px"></div>
         <div id="repList"></div>
@@ -478,6 +491,8 @@ function startApp(){
   $('reportCard').classList.toggle('hide', role==='موظف');
   $('navAdmin').classList.toggle('hide', !(role==='أدمن' || role==='HR'));
   $('empFormCard').classList.toggle('hide', role!=='أدمن');
+  S.canDed = role==='أدمن' || role==='مدير';
+  $('dedCard').classList.toggle('hide', !S.canDed);
   show('tHome');
 }
 
@@ -705,9 +720,49 @@ function loadAppr(){
     $('apprPill').textContent=r.pending.length; $('apprPill').classList.toggle('hide', !r.pending.length);
     document.querySelectorAll('[data-ok],[data-no]').forEach(function(b){ b.onclick=function(){ decideSheet(b.dataset.ok||b.dataset.no, !!b.dataset.ok); }; });
   }).catch(err);
+  if (S.canDed) loadDed();
   if (S.user.role==='موظف') return;
   loadReport();
 }
+/* ---- الخصومات ---- */
+var DED_T='';
+document.querySelectorAll('#dTypes .chip').forEach(function(b){ b.onclick=function(){ DED_T=b.dataset.dt; document.querySelectorAll('#dTypes .chip').forEach(function(c){ c.classList.toggle('on', c===b); }); }; });
+function loadDed(){
+  var t=new Date();
+  if(!$('dMonth').value) $('dMonth').value=t.getFullYear()+'-'+pad(t.getMonth()+1);
+  if(!$('dDate').value) $('dDate').value=t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate());
+  $('dList').innerHTML='<div class="empty">جاري التحميل...</div>';
+  api('getDeductions',S.sk,$('dMonth').value).then(function(r){
+    var cur=$('dEmp').value;
+    $('dEmp').innerHTML='<option value="">اختار الموظف</option>'+r.employees.map(function(x){ return '<option value="'+esc(x.code)+'">'+esc(x.name)+(x.team?' · '+esc(x.team):'')+'</option>'; }).join('');
+    if(cur) $('dEmp').value=cur;
+    if(!r.employees.length) $('dEmp').innerHTML='<option value="">مفيش موظفين في فريقك</option>';
+    var sum={}; r.list.forEach(function(d){ sum[d.name]=(sum[d.name]||0)+d.days; });
+    var tot=Object.keys(sum).map(function(n){ return '<span class="chip on" style="margin:2px">'+esc(n)+': '+sum[n]+' يوم</span>'; }).join('');
+    $('dList').innerHTML = r.list.length ? '<div style="margin-bottom:8px">'+tot+'</div><table><tr><th>الموظف</th><th>الخصم</th><th>السبب</th><th></th></tr>'+r.list.map(function(d){
+      return '<tr><td>'+esc(d.name)+'<br><span class="sub">'+esc(d.date)+'</span></td><td><b>'+esc(d.type)+'</b></td><td>'+esc(d.reason)+'<br><span class="sub">سجّله: '+esc(d.by)+'</span></td><td>'+((d.mine||S.user.role==='أدمن')?'<button class="chip" data-dd="'+esc(d.id)+'">إلغاء</button>':'')+'</td></tr>';
+    }).join('')+'</table>' : '<div class="empty">مفيش خصومات في الشهر ده</div>';
+    document.querySelectorAll('[data-dd]').forEach(function(b){ b.onclick=function(){
+      if(!confirm('تلغي الخصم ده؟')) return; b.disabled=true;
+      api('deleteDeduction',S.sk,b.dataset.dd).then(function(){ toast('اتلغى الخصم','ok'); loadDed(); }).catch(err).then(function(){ b.disabled=false; });
+    }; });
+  }).catch(err);
+}
+$('dMonth').onchange=loadDed;
+$('dSave').onclick=function(){
+  var b=this;
+  if(!$('dEmp').value){ err('اختار الموظف'); return; }
+  if(!DED_T){ err('اختار قيمة الخصم'); return; }
+  if($('dReason').value.trim().length<3){ err('اكتب سبب الخصم'); return; }
+  var name=$('dEmp').options[$('dEmp').selectedIndex].text.split(' · ')[0];
+  if(!confirm('تأكيد: خصم '+DED_T+' على '+name+' يوم '+$('dDate').value+'؟')) return;
+  b.disabled=true;
+  api('addDeduction',S.sk,{code:$('dEmp').value,date:$('dDate').value,type:DED_T,reason:$('dReason').value}).then(function(r){
+    toast('اتسجل خصم '+r.type+' على '+r.name,'ok'); $('dReason').value=''; DED_T='';
+    document.querySelectorAll('#dTypes .chip').forEach(function(c){ c.classList.remove('on'); });
+    loadDed();
+  }).catch(err).then(function(){ b.disabled=false; });
+};
 function loadReport(){
   if(!$('repMonth').value){ var t=new Date(); $('repMonth').value=t.getFullYear()+'-'+pad(t.getMonth()+1); }
   $('repList').innerHTML='<div class="empty">جاري التحميل...</div>';

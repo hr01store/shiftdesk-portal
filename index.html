@@ -682,7 +682,7 @@ function reqCard(r, withActions, hist){
     stepHtml(r)+
     (withActions && !hist && r.status==='في انتظار القائم بالعمل'?'<div class="ask">'+esc(r.name)+' اختارك قائم بالعمل مكانه، توافق تغطي؟</div>':'')+
     (withActions && !hist?'<div class="actions"><button class="btn sm" data-ok="'+esc(r.id)+'">موافقة</button><button class="btn sm bad" data-no="'+esc(r.id)+'">رفض</button>'+'<button class="btn sm ghost" data-del="'+esc(r.id)+'">حذف الطلب</button>'+'</div>':'')+
-    (!withActions && !hist && r.status.indexOf('انتظار')>=0?'<div class="actions"><button class="btn sm ghost" data-cancel="'+esc(r.id)+'">إلغاء الطلب</button></div>':'')+(hist && r.status==='معتمد' && S.user && S.user.role!=='موظف'?'<div class="actions"><button class="btn sm bad" data-rej="'+esc(r.id)+'">رفض بعد الاعتماد</button></div>':'')+(hist && r.status.indexOf('انتظار')>=0 && S.user && S.user.role!=='موظف'?'<div class="actions"><button class="btn sm ghost" data-del="'+esc(r.id)+'">حذف الطلب</button></div>':'')+
+    (!withActions && !hist && r.status.indexOf('انتظار')>=0?'<div class="actions"><button class="btn sm ghost" data-cancel="'+esc(r.id)+'">إلغاء الطلب</button></div>':'')+(hist && r.status.indexOf('انتظار')>=0 && S.user && S.user.role!=='موظف'?'<div class="actions"><button class="btn sm bad" data-rej="'+esc(r.id)+'">رفض الطلب</button></div>':'')+(hist && r.status.indexOf('انتظار')>=0 && S.user && S.user.role!=='موظف'?'<div class="actions"><button class="btn sm ghost" data-del="'+esc(r.id)+'">حذف الطلب</button></div>':'')+
   '</div>';
 }
 function loadReqs(){
@@ -718,7 +718,7 @@ function loadAppr(){
     var hs=r.history||[]; $('histCard').classList.toggle('hide', !hs.length);
     $('histList').innerHTML = hs.map(function(x){return reqCard(x,false,true)}).join('');
     $('apprPill').textContent=r.pending.length; $('apprPill').classList.toggle('hide', !r.pending.length);
-    document.querySelectorAll('[data-ok],[data-no]').forEach(function(b){ b.onclick=function(){ decideSheet(b.dataset.ok||b.dataset.no, !!b.dataset.ok); }; });     document.querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){       if(!confirm('تمسح الطلب ده خالص؟ مش هيظهر تاني ومش هيتحسب على الموظف.')) return;       api('deleteRequest',S.sk,b.dataset.del).then(function(){toast('اتمسح الطلب','ok');loadAppr();}).catch(err);     };});     document.querySelectorAll('[data-rej]').forEach(function(b){ b.onclick=function(){       if(!confirm('ترفض الطلب ده بعد ما اتعتمد؟ هيتشال من تقرير الإجازات ومش هيتحسب على الموظف.')) return;       api('rejectApproved',S.sk,b.dataset.rej).then(function(){toast('اترفض الطلب','ok');loadAppr();}).catch(err);     };});
+    document.querySelectorAll('[data-ok],[data-no]').forEach(function(b){ b.onclick=function(){ decideSheet(b.dataset.ok||b.dataset.no, !!b.dataset.ok); }; });     document.querySelectorAll('[data-del]').forEach(function(b){ b.onclick=function(){       if(!confirm('تمسح الطلب ده خالص؟ مش هيظهر تاني ومش هيتحسب على الموظف.')) return;       api('deleteRequest',S.sk,b.dataset.del).then(function(){toast('اتمسح الطلب','ok');loadAppr();}).catch(err);     };});     document.querySelectorAll('[data-rej]').forEach(function(b){ b.onclick=function(){       if(!confirm('ترفض الطلب ده؟ هيتحول لمرفوض ومش هيتحسب على الموظف.')) return;       api('rejectApproved',S.sk,b.dataset.rej).then(function(){toast('اترفض الطلب','ok');loadAppr();}).catch(err);     };});
   }).catch(err);
   if (S.canDed) loadDed();
   if (S.user.role==='موظف') return;
